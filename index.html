@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>我的旅行規劃</title>
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+
+    <style>
+        /* 自定義樣式 - 確保內容在手機上能適當顯示 */
+        #app {
+            max-width: 600px; /* 限制 App 寬度，模擬手機螢幕 */
+            margin: 0 auto;
+            min-height: 100vh;
+            background-color: #f4f7f6; /* 淺灰色背景 */
+            box-shadow: 0 0 15px rgba(0, 0, 0, 0.1);
+        }
+        /* 導航列樣式 */
+        .nav-bar-item {
+            @apply flex flex-col items-center p-2 text-gray-500 hover:text-indigo-600 transition-colors;
+        }
+        .nav-bar-item.active {
+            @apply text-indigo-600 font-semibold;
+        }
+        /* 地圖高度 */
+        #map {
+            height: 300px; /* 設定地圖固定高度 */
+            width: 100%;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="app">
+        <header class="bg-indigo-600 p-4 text-white shadow-lg sticky top-0 z-10">
+            <h1 class="text-xl font-bold text-center">{{ tripName }}</h1>
+        </header>
+
+        <main class="p-4 pb-20">
+            
+            <div class="space-y-4">
+                <div v-for="(item, index) in itinerary" :key="item.id"
+                     class="bg-white p-4 rounded-xl shadow-md border-l-4"
+                     :class="{'border-indigo-500': index % 2 === 0, 'border-pink-500': index % 2 !== 0}">
+                    
+                    <div class="flex items-center justify-between">
+                        <div class="flex-grow">
+                            <h2 class="text-lg font-semibold text-gray-800">{{ item.name }}</h2>
+                            <p class="text-sm text-gray-500 mt-1">
+                                <i class="fas fa-clock mr-1"></i> {{ item.time }}
+                                <span class="mx-2 text-gray-300">|</span>
+                                <i class="fas fa-map-marker-alt mr-1"></i> {{ item.location }}
+                            </p>
+                            <p v-if="item.notes" class="text-sm text-gray-600 mt-2 italic border-l-2 pl-2">{{ item.notes }}</p>
+                        </div>
+
+                        <div class="flex flex-col space-y-2 ml-4">
+                            <button @click="showOnMap(item)" 
+                                    class="text-blue-500 hover:text-blue-700 w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center transition-colors shadow-sm"
+                                    title="在地圖上顯示">
+                                <i class="fas fa-map"></i>
+                            </button>
+                            <button @click="removeItineraryItem(index)" 
+                                    class="text-red-500 hover:text-red-700 w-8 h-8 rounded-full bg-red-100 flex items-center justify-center transition-colors shadow-sm"
+                                    title="刪除行程">
+                                <i class="fas fa-trash-alt"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div v-if="itinerary.length === 0" class="text-center py-10 text-gray-500">
+                <i class="fas fa-calendar-plus text-4xl mb-3"></i>
+                <p>還沒有規劃任何行程，快新增吧！</p>
+            </div>
+
+        </main>
+
+        <nav class="fixed bottom-0 w-full max-w-[600px] bg-white border-t border-gray-200 shadow-xl flex justify-around items-center h-16 z-20">
+            <button class="nav-bar-item active">
+                <i class="fas fa-list-alt text-xl"></i>
+                <span class="text-xs mt-1">行程</span>
+            </button>
+            
+            <button @click="showModal = true"
+                    class="w-14 h-14 bg-indigo-600 text-white rounded-full flex items-center justify-center shadow-lg transform -translate-y-4 hover:bg-indigo-700 transition-transform duration-200">
+                <i class="fas fa-plus text-2xl"></i>
+            </button>
+            
+            <button @click="showMapModal = true" class="nav-bar-item">
+                <i class="fas fa-map-marked-alt text-xl"></i>
+                <span class="text-xs mt-1">地圖</span>
+            </button>
+        </nav>
+
+        <div v-if="showModal" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-30 p-4">
+            <div class="bg-white p-6 rounded-xl shadow-2xl w-full max-w-sm transform transition-all duration-300 scale-100">
+                <h3 class="text-2xl font-bold mb-4 text-indigo-600">新增行程</h3>
+                
+                <form @submit.prevent="addItineraryItem" class="space-y-4">
+                    <div>
+                        <label for="name" class="block text-sm font-medium text-gray-700">行程名稱</label>
+                        <input type="text" id="name" v-model="newItem.name" required
+                               class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                    <div>
+                        <label for="location" class="block text-sm font-medium text-gray-700">地點/地址</label>
+                        <input type="text" id="location" v-model="newItem.location" required
+                               class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                    <div>
+                        <label for="time" class="block text-sm font-medium text-gray-700">預計時間</label>
+                        <input type="time" id="time" v-model="newItem.time" required
+                               class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border">
+                    </div>
+                    <div>
+                        <label for="notes" class="block text-sm font-medium text-gray-700">備註 (選填)</label>
+                        <textarea id="notes" v-model="newItem.notes" rows="2"
+                                  class="mt-1 block w-full border-gray-300 rounded-md shadow-sm focus:border-indigo-500 focus:ring-indigo-500 p-2 border"></textarea>
+                    </div>
+
+                    <div class="flex justify-end space-x-3 pt-2">
+                        <button type="button" @click="showModal = false"
+                                class="py-2 px-4 border border-gray-300 rounded-md text-sm font-medium text-gray-700 hover:bg-gray-50 transition-colors">
+                            取消
+                        </button>
+                        <button type="submit"
+                                class="py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 transition-colors">
+                            儲存行程
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div v-if="showMapModal" class="fixed inset-0 bg-white z-30 flex flex-col">
+            <header class="bg-indigo-600 p-4 text-white shadow-lg flex justify-between items-center">
+                <h3 class="text-xl font-bold">地圖與導航</h3>
+                <button @click="closeMapModal" class="text-white hover:text-gray-200">
+                    <i class="fas fa-times text-2xl"></i>
+                </button>
+            </header>
+            
+            <div id="map" class="flex-shrink-0">
+                </div>
+
+            <div class="p-4 overflow-y-auto flex-grow bg-gray-50">
+                <div v-if="selectedPlace.name" class="bg-white p-4 rounded-xl shadow-md">
+                    <h4 class="text-lg font-semibold text-gray-800 mb-2">{{ selectedPlace.name }}</h4>
+                    <p class="text-sm text-gray-600 mb-3"><i class="fas fa-map-pin mr-1"></i> {{ selectedPlace.location }}</p>
+                    
+                    <button @click="getDirections(selectedPlace.location)"
+                            class="w-full py-2 bg-pink-500 text-white font-medium rounded-md shadow-lg hover:bg-pink-600 transition-colors flex items-center justify-center">
+                        <i class="fas fa-car mr-2"></i> 開始導航 (Google Maps)
+                    </button>
+                </div>
+                <div v-else class="text-center py-5 text-gray-500">
+                    <p>請點擊行程清單中的 <i class="fas fa-map"></i> 按鈕來在地圖上顯示地點。</p>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script async defer src="https://maps.googleapis.com/maps/api/js?key=YOUR_GOOGLE_MAPS_API_KEY&callback=initMap"></script>
+    
+    <script>
+        const { createApp, ref, onMounted } = Vue;
+
+        const app = createApp({
+            setup() {
+                // 行程資料 (使用 localStorage 模擬資料持久化)
+                const storedItinerary = localStorage.getItem('itinerary');
+                const itinerary = ref(storedItinerary ? JSON.parse(storedItinerary) : [
+                    { id: 1, name: '札幌電視塔', location: '1 Chome Odorinishi, Chuo Ward, Sapporo, Hokkaido', time: '09:00', notes: '登塔看札幌市景' },
+                    { id: 2, name: '北海道神宮', location: '474 Miyagaoka, Chuo Ward, Sapporo, Hokkaido', time: '11:30', notes: '午餐在附近解決' },
+                    { id: 3, name: '小樽運河', location: 'Minatocho, Otaru, Hokkaido', time: '15:00', notes: '散步拍照，晚上看點燈' }
+                ]);
+
+                // 應用程式狀態
+                const tripName = ref('北海道家庭旅行 2026');
+                const showModal = ref(false);       // 控制新增行程 Modal
+                const showMapModal = ref(false);    // 控制地圖 Modal
+
+                // 新增行程表單
+                const newItem = ref({
+                    name: '',
+                    location: '',
+                    time: '10:00',
+                    notes: ''
+                });
+
+                // 地圖相關狀態
+                const selectedPlace = ref({ name: '', location: '', lat: null, lng: null });
+                let map; // 儲存 Google Map 實例
+                let geocoder; // 儲存 Geocoder 實例
+
+                // --- 資料處理功能 ---
+                
+                // 將資料存入 localStorage
+                const saveItinerary = () => {
+                    localStorage.setItem('itinerary', JSON.stringify(itinerary.value));
+                };
+
+                // 新增行程
+                const addItineraryItem = () => {
+                    if (newItem.value.name && newItem.value.location && newItem.value.time) {
+                        const newId = itinerary.value.length > 0 ? Math.max(...itinerary.value.map(i => i.id)) + 1 : 1;
+                        itinerary.value.push({ ...newItem.value, id: newId });
+                        saveItinerary(); // 儲存
+                        resetNewItem();
+                        showModal.value = false;
+                    }
+                };
+
+                // 移除行程
+                const removeItineraryItem = (index) => {
+                    if (confirm(`確定要刪除行程：「${itinerary.value[index].name}」嗎？`)) {
+                        itinerary.value.splice(index, 1);
+                        saveItinerary(); // 儲存
+                    }
+                };
+
+                // 重設表單
+                const resetNewItem = () => {
+                    newItem.value = { name: '', location: '', time: '10:00', notes: '' };
+                };
+
+                // --- Google Maps 相關功能 ---
+
+                // 初始化地圖 (由 Google Maps API 載入時自動呼叫)
+                window.initMap = () => {
+                    // 檢查 Google Maps 庫是否載入
+                    if (typeof google === 'undefined' || typeof google.maps === 'undefined') {
+                        console.error("Google Maps API 載入失敗或金鑰錯誤。");
+                        return;
+                    }
+
+                    // 預設中心點 (日本札幌)
+                    const defaultCenter = { lat: 43.0645, lng: 141.3468 }; 
+
+                    map = new google.maps.Map(document.getElementById('map'), {
+                        center: defaultCenter,
+                        zoom: 12,
+                        disableDefaultUI: true // 簡化介面，更像 App
+                    });
+                    
+                    geocoder = new google.maps.Geocoder();
+                    
+                    // 如果有選定的地點，則在地圖初始化後顯示它
+                    if (selectedPlace.value.location) {
+                         geocodeAndDisplay(selectedPlace.value.location, selectedPlace.value.name);
+                    }
+                };
+                
+                // 將地址轉換為座標並在地圖上顯示
+                const geocodeAndDisplay = (address, name) => {
+                    if (!geocoder) {
+                        // 如果 geocoder 還沒初始化 (API 可能還沒載入完)，就等一下
+                        setTimeout(() => geocodeAndDisplay(address, name), 500);
+                        return;
+                    }
+
+                    geocoder.geocode({ 'address': address }, (results, status) => {
+                        if (status === 'OK') {
+                            const location = results[0].geometry.location;
+                            const lat = location.lat();
+                            const lng = location.lng();
+
+                            // 更新 selectedPlace 狀態
+                            selectedPlace.value = { 
+                                name: name, 
+                                location: address, 
+                                lat: lat, 
+                                lng: lng 
+                            };
+                            
+                            // 設置地圖中心點和標記
+                            map.setCenter({ lat: lat, lng: lng });
+                            map.setZoom(16); // 放大一點
+
+                            // 清除舊標記 (簡單做法：每次重設地圖)
+                            // 這裡我們假設 map 實例已經存在
+                            
+                            // 移除所有舊標記 (更健壯的做法)
+                            if (map.marker) {
+                                map.marker.setMap(null);
+                            }
+
+                            // 添加新標記
+                            map.marker = new google.maps.Marker({
+                                map: map,
+                                position: location,
+                                title: name
+                            });
+
+                            // 顯示資訊窗
+                            const infoWindow = new google.maps.InfoWindow({
+                                content: `<h5>${name}</h5><p>${address}</p>`
+                            });
+                            infoWindow.open(map, map.marker);
+
+                        } else {
+                            alert('地理編碼失敗: ' + status + '。請檢查地址是否正確。');
+                            selectedPlace.value = { name: '', location: '', lat: null, lng: null }; // 清除選定地點
+                        }
+                    });
+                };
+                
+                // 在地圖上顯示特定行程地點
+                const showOnMap = (item) => {
+                    // 儲存選定地點的資訊
+                    selectedPlace.value = { 
+                        name: item.name, 
+                        location: item.location, 
+                        lat: null, 
+                        lng: null 
+                    };
+                    
+                    showMapModal.value = true;
+                    
+                    // 當 Modal 顯示後，初始化或更新地圖
+                    // 需要等待 DOM 渲染完成，所以用 nextTick 或簡單的 setTimeout
+                    setTimeout(() => {
+                        if (!map) {
+                            // 如果地圖還沒初始化，讓 initMap 去處理
+                            window.initMap(); 
+                        } else {
+                            // 否則，直接更新地圖顯示
+                            geocodeAndDisplay(item.location, item.name);
+                        }
+                    }, 100); 
+                };
+                
+                // 導航功能 (開啟 Google Maps App/網頁版)
+                const getDirections = (destination) => {
+                    // 假設目前位置是起點，目的地為 selectedPlace.location
+                    const mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}&travelmode=driving`;
+                    window.open(mapsUrl, '_system'); // 在新視窗/App 中開啟
+                };
+
+                // 關閉地圖 Modal
+                const closeMapModal = () => {
+                    showMapModal.value = false;
+                    selectedPlace.value = { name: '', location: '', lat: null, lng: null }; // 清除選定狀態
+                };
+
+                // 元件載入時執行
+                onMounted(() => {
+                    // 如果用戶直接點擊底部的「地圖」按鈕，也會初始化地圖
+                    // 但因為 initMap 是由 Google 腳本的 callback 觸發，這裡不用重複呼叫
+                });
+
+                return {
+                    // 資料
+                    tripName,
+                    itinerary,
+                    newItem,
+                    
+                    // 狀態
+                    showModal,
+                    showMapModal,
+                    selectedPlace,
+                    
+                    // 方法
+                    addItineraryItem,
+                    removeItineraryItem,
+                    showOnMap,
+                    getDirections,
+                    closeMapModal,
+                };
+            }
+        });
+
+        app.mount('#app');
+    </script>
+
+</body>
+</html>
